@@ -388,6 +388,10 @@ class InstallController(SubiquityController):
                 ),
             )
         elif storage_controller.use_snapd_install_api():
+            installer = CoreBootInstaller(
+                self.app, storage_controller.core_boot_data
+            )
+
             await run_curtin_step(
                 name="partitioning",
                 stages=["partitioning"],
@@ -397,9 +401,6 @@ class InstallController(SubiquityController):
                 ),
             )
             if storage_controller.use_tpm:
-                installer = CoreBootInstaller(
-                    self.app, storage_controller.core_boot_data
-                )
                 await installer.setup_encryption(
                     context=context,
                     apply_encrypted_devices=storage_controller.apply_encrypted_devices,
@@ -434,6 +435,17 @@ class InstallController(SubiquityController):
                         }
                     ),
                 )
+            if storage_controller.use_tpm:
+                # This will generate a recovery key which will initially expire
+                # after a very short duration (e.g., 5 minutes).
+                # We need to reach the finish_install step within that timeframe,
+                # otherwise the key will be considered expired. So let's keep
+                # the two calls next to one another.
+                key = await installer.fetch_core_boot_recovery_key()
+                storage_controller.model.set_core_boot_recovery_key(key)
+            await installer.finish_install(
+                context=context, kernel_components=self.kernel_components()
+            )
             await self.setup_target(context=context)
         else:
             await run_curtin_step(
@@ -810,17 +822,6 @@ class InstallController(SubiquityController):
         storage_controller = self.app.controllers.Storage
         if storage_controller.use_snapd_install_api():
             installer = CoreBootInstaller(self.app, storage_controller.core_boot_data)
-            if storage_controller.use_tpm:
-                # This will generate a recovery key which will initially expire
-                # after a very short duration (e.g., 5 minutes).
-                # We need to reach the finish_install step within that timeframe,
-                # otherwise the key will be considered expired. So let's keep
-                # the two calls next to one another.
-                key = await installer.fetch_core_boot_recovery_key()
-                storage_controller.model.set_core_boot_recovery_key(key)
-            await installer.finish_install(
-                context=context, kernel_components=self.kernel_components()
-            )
             await installer.target_preseed(Path(self.model.target))
         if self.supports_apt():
             # Don't run ubuntu-drivers install for TPM/FDE.
