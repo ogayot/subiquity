@@ -151,7 +151,7 @@ class NetworkController(BaseNetworkController, SubiquityController):
         self.model.override_config = None
 
     @with_context()
-    async def wait_for_initial_config(self, context):
+    async def wait_for_initial_config(self, *, context):
         # In interactive mode, we disable all nics that haven't got an
         # address by the time we get to the network screen. But in
         # non-interactive mode we might get to that screen much faster
@@ -177,7 +177,7 @@ class NetworkController(BaseNetworkController, SubiquityController):
                 pass
 
     @with_context()
-    async def apply_autoinstall_config(self, context):
+    async def apply_autoinstall_config(self, *, context):
         want_apply_config = True
         if self.ai_data is None:
             if not await self.model.is_nm_enabled():
